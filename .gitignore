@@ -3,6 +3,7 @@
 /node_modules
 /build
 /tmp
+tsconfig.build.tsbuildinfo
 
 # Logs
 logs
