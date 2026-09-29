@@ -1,18 +1,16 @@
 import {
   Controller,
   Get,
-  Post,
   Put,
   Delete,
   Param,
   Body,
   Query,
-  ParseIntPipe,
+  ParseUUIDPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { UsersService } from './users.service.js';
-import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { QueryUserDto } from './dto/query-user.dto.js';
 
@@ -20,7 +18,7 @@ import { QueryUserDto } from './dto/query-user.dto.js';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  // GET /api/users?page=1&limit=10&name=john&sortBy=name&sortOrder=DESC
+  // GET /api/users?page=1&limit=10&email=john&sortBy=email&sortOrder=DESC
   @Get()
   findAll(@Query() query: QueryUserDto) {
     return this.usersService.findAll(query);
@@ -28,21 +26,20 @@ export class UsersController {
 
   // GET /api/users/:id
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.findOne(id);
   }
 
-  // POST /api/users
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  // GET /api/users/:id/profile
+  @Get(':id/profile')
+  findOneWithProfile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.findOneWithProfile(id);
   }
 
   // PUT /api/users/:id
   @Put(':id')
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateUserDto: UpdateUserDto,
   ) {
     return this.usersService.update(id, updateUserDto);
@@ -51,7 +48,7 @@ export class UsersController {
   // DELETE /api/users/:id
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number) {
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.remove(id);
   }
 }

@@ -6,23 +6,24 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { DATABASE_POOL } from '../database/index.js';
-import { User } from './interfaces/user.interface.js';
-import { CreateUserDto } from './dto/create-user.dto.js';
+import type { SafeUser, UserWithProfile } from './interfaces/user.interface.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { QueryUserDto } from './dto/query-user.dto.js';
 import { PaginatedResponse } from '../common/interfaces/index.js';
+
+/** Columns safe to return in API responses (never includes password_hash) */
+const SAFE_USER_COLUMNS = 'id, email, is_active, created_at, updated_at';
 
 @Injectable()
 export class UsersService {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
 
-  async findAll(query: QueryUserDto): Promise<PaginatedResponse<User>> {
+  async findAll(query: QueryUserDto): Promise<PaginatedResponse<SafeUser>> {
     const {
       page = 1,
       limit = 10,
-      name,
       email,
-      sortBy = 'id',
+      sortBy = 'created_at',
       sortOrder = 'ASC',
     } = query;
 
@@ -31,10 +32,6 @@ export class UsersService {
     const conditions: string[] = [];
 
     // --- Build WHERE conditions ---
-    if (name) {
-      params.push(`%${name}%`);
-      conditions.push(`name ILIKE $${params.length}`);
-    }
     if (email) {
       params.push(`%${email}%`);
       conditions.push(`email ILIKE $${params.length}`);
@@ -52,8 +49,8 @@ export class UsersService {
     // --- Fetch page of results ---
     // sortBy is validated by @IsIn in QueryUserDto — safe to interpolate
     params.push(limit, offset);
-    const { rows } = await this.pool.query<User>(
-      `SELECT * FROM users ${where}
+    const { rows } = await this.pool.query<SafeUser>(
+      `SELECT ${SAFE_USER_COLUMNS} FROM users ${where}
        ORDER BY ${sortBy} ${sortOrder}
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
@@ -70,9 +67,9 @@ export class UsersService {
     };
   }
 
-  async findOne(id: number): Promise<User> {
-    const { rows } = await this.pool.query<User>(
-      'SELECT * FROM users WHERE id = $1',
+  async findOne(id: string): Promise<SafeUser> {
+    const { rows } = await this.pool.query<SafeUser>(
+      `SELECT ${SAFE_USER_COLUMNS} FROM users WHERE id = $1`,
       [id],
     );
 
@@ -83,27 +80,24 @@ export class UsersService {
     return rows[0];
   }
 
-  async create(dto: CreateUserDto): Promise<User> {
-    // Check if email is already taken
-    const existing = await this.pool.query(
-      'SELECT id FROM users WHERE email = $1',
-      [dto.email],
+  async findOneWithProfile(id: string): Promise<UserWithProfile> {
+    const { rows } = await this.pool.query<UserWithProfile>(
+      `SELECT u.id, u.email, u.is_active, u.created_at, u.updated_at,
+              p.full_name, p.avatar_url, p.bio, p.timezone
+       FROM users u
+       LEFT JOIN user_profiles p ON p.user_id = u.id
+       WHERE u.id = $1`,
+      [id],
     );
-    if (existing.rows.length > 0) {
-      throw new ConflictException('A user with this email already exists');
-    }
 
-    const { rows } = await this.pool.query<User>(
-      `INSERT INTO users (name, email, created_at)
-       VALUES ($1, $2, NOW())
-       RETURNING *`,
-      [dto.name, dto.email],
-    );
+    if (!rows[0]) {
+      throw new NotFoundException(`User with id ${id} not found`);
+    }
 
     return rows[0];
   }
 
-  async update(id: number, dto: UpdateUserDto): Promise<User> {
+  async update(id: string, dto: UpdateUserDto): Promise<SafeUser> {
     // Ensure user exists
     await this.findOne(id);
 
@@ -118,19 +112,18 @@ export class UsersService {
       }
     }
 
-    const { rows } = await this.pool.query<User>(
+    const { rows } = await this.pool.query<SafeUser>(
       `UPDATE users
-       SET name = COALESCE($1, name),
-           email = COALESCE($2, email)
-       WHERE id = $3
-       RETURNING *`,
-      [dto.name ?? null, dto.email ?? null, id],
+       SET email = COALESCE($1, email)
+       WHERE id = $2
+       RETURNING ${SAFE_USER_COLUMNS}`,
+      [dto.email ?? null, id],
     );
 
     return rows[0];
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(id: string): Promise<void> {
     // Ensure user exists before deleting
     await this.findOne(id);
 

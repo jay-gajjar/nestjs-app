@@ -1,18 +1,13 @@
-import { IsOptional, IsString, IsIn } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/index.js';
 
 export class QueryUserDto extends PaginationQueryDto {
-  // --- User-specific filters ---
+  @IsEmail()
   @IsOptional()
-  @IsString()
-  name?: string;
-
-  @IsOptional()
-  @IsString()
   email?: string;
 
-  // --- Whitelist allowed sort columns for users ---
+  @IsString()
   @IsOptional()
-  @IsIn(['id', 'name', 'email', 'created_at'])
-  sortBy?: string = 'id';
+  @IsIn(['id', 'email', 'created_at', 'updated_at'])
+  override sortBy?: string = 'created_at';
 }
